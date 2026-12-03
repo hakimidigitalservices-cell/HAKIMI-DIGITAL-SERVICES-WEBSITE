@@ -1006,7 +1006,9 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
         : await supabase.from('customer_license_records').insert(payload).select().single();
       if (result.error || !result.data) throw result.error || new Error('Record save nahi hua.');
       if (licenseFile) await uploadLicense(result.data as LicenseRow, licenseFile);
-      alert(editing ? 'Customer License Record updated.' : 'Customer License Record saved.');
+      alert(editing
+        ? 'Customer License Record updated. Application ID: ' + (result.data as LicenseRow).application_id
+        : 'Customer License Record saved. Application ID: ' + (result.data as LicenseRow).application_id);
       resetForm(); await loadRows(); onRecordsChanged();
     } catch (err: any) {
       alert('Record save/upload nahi hua: ' + (err?.message || 'Unknown error'));
@@ -1063,7 +1065,7 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
       <div className="form-grid">
         <label>Customer Name <span className="required-star">*</span><input required value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} placeholder="Customer full name" /></label>
         <label>Customer Phone Number <span className="required-star">*</span><input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required value={form.phone_number} onChange={e => setForm({ ...form, phone_number: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="Enter 10 digit mobile number" /></label>
-        {editing && <label>Application ID<input readOnly value={rows.find(r => r.id === editing)?.application_id || 'Generated after save'} /></label>}
+        <label>Application ID <span className="optional-hint">Auto-generated · Read-only</span><input readOnly value={editing ? (rows.find(r => r.id === editing)?.application_id || 'Application ID unavailable') : 'Generated automatically after saving'} /></label>
         <label>Customer Login Email <span className="required-star">*</span><input required type="email" autoComplete="email" value={form.customer_email} onChange={e => { const email = e.target.value.trim().toLowerCase(); const matched = customers.find(c => (c.email || '').trim().toLowerCase() === email); setForm((f: any) => ({ ...f, customer_email: e.target.value, user_id: matched?.user_id || '' })); }} placeholder="Enter customer email" /><small>{form.customer_email && form.user_id ? 'Existing account found. License will be linked to this account.' : form.customer_email ? 'Account not registered yet. Save the record now; when the customer registers with this exact email and verifies it, the license will link automatically.' : 'Required. Customer must later register/login using this same email to access the license.'}</small></label>
         <label>License Number <span className="optional-hint">Optional</span><input value={form.license_number} onChange={e => setForm({ ...form, license_number: e.target.value })} placeholder="Enter license number" /></label>
         <label>Business Name <span className="required-star">*</span><input required value={form.business_name} onChange={e => setForm({ ...form, business_name: e.target.value })} placeholder="Business / shop name" /></label>
