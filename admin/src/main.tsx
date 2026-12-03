@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 
 
 
-import { LogOut, Search, RefreshCw, CheckCircle2, Clock3, FileText, AlertCircle, Phone, MessageCircle, ShieldCheck, LayoutDashboard, Tag, Star, Settings, Instagram, Plus, Users, BarChart3, UserCheck, Trash2, Save, Globe, Sparkles, Bell, Download, Pencil, CalendarDays } from 'lucide-react';
+import { LogOut, Search, RefreshCw, CheckCircle2, Clock3, FileText, AlertCircle, Phone, MessageCircle, ShieldCheck, LayoutDashboard, Tag, Star, Settings, Instagram, Plus, Users, BarChart3, UserCheck, Trash2, Save, Globe, Sparkles, Bell, Download, Pencil, CalendarDays, Upload, FileDown } from 'lucide-react';
 
 
 
@@ -37,7 +37,7 @@ export const supabase = createClient(url, key);
 
 
 
-type AppRow = { id: string; user_id: string | null; charged_amount: number | null; cost_amount: number | null; application_id: string | null; service: string; full_name: string; mobile_number: string; whatsapp_number: string; email: string; state: string; district: string | null; city: string; document_url: string | null; document_name: string | null; status: string; notes: string | null; created_at: string; updated_at: string };
+type AppRow = { id: string; user_id: string | null; charged_amount: number | null; cost_amount: number | null; application_id: string | null; service: string; full_name: string; mobile_number: string; whatsapp_number: string; email: string; state: string; district: string | null; city: string; document_url: string | null; document_name: string | null; license_file_path: string | null; license_file_name: string | null; license_uploaded_at: string | null; status: string; notes: string | null; created_at: string; updated_at: string };
 
 
 
@@ -59,18 +59,51 @@ type ProfitRow = { service: string; customers: number; applications: number; rev
 
 type ReviewRow = { id: string; customer_name: string; rating: number; review_text: string; source: string; avatar_url: string | null; source_url: string | null; is_featured: boolean; is_active: boolean; created_at: string };
 type LicenseRow = {
-  id: string; customer_name: string; phone_number: string; license_number: string | null; business_name: string;
-  business_type: string; license_type: string; created_date: string;
-  duration_years: number | null; amount_charged: number | null;
-  village_city: string; expiry_date: string | null; contacted_at: string | null;
-  created_at: string; notes: string | null; pincode: string | null;
-  state: string | null; district: string | null; city: string | null;
-  post_office_name: string | null; is_lifetime: boolean;
+  id: string;
+  application_id: string | null;
+  customer_name: string;
+  customer_email: string | null;
+  phone_number: string;
+  license_number: string | null;
+  business_name: string;
+  business_type: string;
+  license_type: string;
+  created_date: string;
+  duration_years: number | null;
+  amount_charged: number | null;
+  business_cost: number | null;
+  profit_unlock: boolean;
+  status: 'In Process' | 'Completed';
+  user_id: string | null;
+  license_file_path: string | null;
+  license_file_name: string | null;
+  license_uploaded_at: string | null;
+  village_city: string;
+  expiry_date: string | null;
+  contacted_at: string | null;
+  created_at: string;
+  notes: string | null;
+  pincode: string | null;
+  state: string | null;
+  district: string | null;
+  city: string | null;
+  post_office_name: string | null;
+  is_lifetime: boolean;
 };
 
 
+const statuses = [
+  'Application Received',
+  'Documents Under Verification',
+  'Processing',
+  'Submitted',
+  'Approved',
+  'Completed',
+  'Documents Required',
+  'Rejected'
+];
 
-const statuses = ['Application Received', 'Documents Under Verification', 'Processing', 'Submitted', 'Approved', 'Completed', 'Documents Required', 'Rejected'];
+const manualLicenseStatuses = ['In Process', 'Completed'];
 
 
 
@@ -218,11 +251,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
-  const [customers, setCustomers] = React.useState<CustomerRow[]>([]); const [profitRows, setProfitRows] = React.useState<ProfitRow[]>([]); const [licenseRecordCount, setLicenseRecordCount] = React.useState(0); const [analyticsError, setAnalyticsError] = React.useState(''); const [loading, setLoading] = React.useState(true); const [search, setSearch] = React.useState(''); const [status, setStatus] = React.useState('All'); const [selected, setSelected] = React.useState<AppRow | null>(null); const [saving, setSaving] = React.useState(false);
+  const [customers, setCustomers] = React.useState<CustomerRow[]>([]); const [profitRows, setProfitRows] = React.useState<ProfitRow[]>([]); const [licenseRecordCount, setLicenseRecordCount] = React.useState(0); const [licenseCompletedCount, setLicenseCompletedCount] = React.useState(0); const [analyticsError, setAnalyticsError] = React.useState(''); const [loading, setLoading] = React.useState(true); const [search, setSearch] = React.useState(''); const [status, setStatus] = React.useState('All'); const [selected, setSelected] = React.useState<AppRow | null>(null); const [saving, setSaving] = React.useState(false);
 
 
 
-  async function load() { setLoading(true); setAnalyticsError(''); const [a, s, o, r, g, c, pf, lr] = await Promise.all([supabase.from('applications').select('*').order('created_at', { ascending: false }), supabase.from('service_catalog').select('*').order('sort_order'), supabase.from('offers').select('*').order('sort_order'), supabase.from('customer_reviews').select('*').order('created_at', { ascending: false }), supabase.from('site_settings').select('*').eq('id', true).maybeSingle(), supabase.rpc('admin_customer_overview'), supabase.rpc('admin_profit_overview'), supabase.from('customer_license_records').select('id', { count: 'exact', head: true })]); if (!a.error) setApps(a.data || []); if (!s.error) setServices(s.data || []); if (!o.error) setOffers(o.data || []); if (!r.error) setReviews(r.data || []); if (!g.error && g.data) setSettings(g.data); if (!c.error) setCustomers(c.data || []); if (!pf.error) setProfitRows(pf.data || []); if (!lr.error) setLicenseRecordCount(lr.count || 0); if (c.error || pf.error) setAnalyticsError(c.error?.message || pf.error?.message || 'Customer analytics RPC is unavailable. Run the analytics migration in Supabase.'); setLoading(false) }
+  async function load() { setLoading(true); setAnalyticsError(''); const [a, s, o, r, g, c, pf, lr, lc] = await Promise.all([supabase.from('applications').select('*').order('created_at', { ascending: false }), supabase.from('service_catalog').select('*').order('sort_order'), supabase.from('offers').select('*').order('sort_order'), supabase.from('customer_reviews').select('*').order('created_at', { ascending: false }), supabase.from('site_settings').select('*').eq('id', true).maybeSingle(), supabase.rpc('admin_customer_overview'), supabase.rpc('admin_profit_overview'), supabase.from('customer_license_records').select('id', { count: 'exact', head: true }), supabase.from('customer_license_records').select('id', { count: 'exact', head: true }).eq('status', 'Completed')]); if (!a.error) setApps(a.data || []); if (!s.error) setServices(s.data || []); if (!o.error) setOffers(o.data || []); if (!r.error) setReviews(r.data || []); if (!g.error && g.data) setSettings(g.data); if (!c.error) setCustomers(c.data || []); if (!pf.error) setProfitRows(pf.data || []); if (!lr.error) setLicenseRecordCount(lr.count || 0); if (!lc.error) setLicenseCompletedCount(lc.count || 0); if (c.error || pf.error) setAnalyticsError(c.error?.message || pf.error?.message || 'Customer analytics RPC is unavailable. Run the analytics migration in Supabase.'); setLoading(false) }
 
 
 
@@ -230,7 +263,114 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
-  async function updateApp(id: string, nextStatus: string, notes: string) { setSaving(true); const { data, error } = await supabase.from('applications').update({ status: nextStatus, notes, updated_at: new Date().toISOString() }).eq('id', id).select().single(); if (!error && data) { setApps(a => a.map(x => x.id === id ? data as AppRow : x)); setSelected(data as AppRow); try { await supabase.functions.invoke('send-application-email', { body: { application_id: data.application_id, service: data.service, full_name: data.full_name, mobile_number: data.mobile_number, whatsapp_number: data.whatsapp_number, email: data.email, state: data.state, city: data.city, status: data.status } }) } catch { } } setSaving(false); if (error) alert(error.message) }
+  async function updateApp(
+    id: string,
+    nextStatus: string,
+    notes: string,
+    licenseFile?: File | null,
+    linkedUserId?: string | null
+  ) {
+    setSaving(true);
+
+    try {
+      const currentApp = apps.find(item => item.id === id);
+      if (!currentApp) throw new Error('Application not found.');
+
+      const targetUserId = linkedUserId || currentApp.user_id;
+
+      if (licenseFile) {
+        if (nextStatus !== 'Completed') {
+          throw new Error('License PDF can only be uploaded when status is Completed.');
+        }
+        if (!targetUserId) {
+          throw new Error('Select the registered customer login account before uploading the license.');
+        }
+        if (licenseFile.type !== 'application/pdf' || !licenseFile.name.toLowerCase().endsWith('.pdf')) {
+          throw new Error('Only PDF files are allowed.');
+        }
+        if (licenseFile.size > 10 * 1024 * 1024) {
+          throw new Error('PDF file must be 10 MB or smaller.');
+        }
+      }
+
+      let uploadedPath: string | null = null;
+      const updatePayload: Record<string, any> = {
+        status: nextStatus,
+        notes,
+        updated_at: new Date().toISOString()
+      };
+
+      if (linkedUserId) updatePayload.user_id = linkedUserId;
+
+      if (licenseFile) {
+        const safeName = licenseFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        uploadedPath = `${targetUserId}/${currentApp.id}/${Date.now()}-${safeName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('customer-licenses')
+          .upload(uploadedPath, licenseFile, {
+            contentType: 'application/pdf',
+            upsert: false
+          });
+
+        if (uploadError) throw uploadError;
+
+        updatePayload.license_file_path = uploadedPath;
+        updatePayload.license_file_name = licenseFile.name;
+        updatePayload.license_uploaded_at = new Date().toISOString();
+      }
+
+      const { data, error } = await supabase
+        .from('applications')
+        .update(updatePayload)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        if (uploadedPath) {
+          await supabase.storage.from('customer-licenses').remove([uploadedPath]);
+        }
+        throw error || new Error('Application update failed.');
+      }
+
+      // Remove the previous file only after the new file metadata has been saved.
+      if (uploadedPath && currentApp.license_file_path) {
+        await supabase.storage
+          .from('customer-licenses')
+          .remove([currentApp.license_file_path]);
+      }
+
+      setApps(current => current.map(item => item.id === id ? data as AppRow : item));
+      setSelected(data as AppRow);
+
+      try {
+        await supabase.functions.invoke('send-application-email', {
+          body: {
+            application_id: data.application_id,
+            service: data.service,
+            full_name: data.full_name,
+            mobile_number: data.mobile_number,
+            whatsapp_number: data.whatsapp_number,
+            email: data.email,
+            state: data.state,
+            city: data.city,
+            status: data.status
+          }
+        });
+      } catch (emailError) {
+        console.warn('Application email could not be sent:', emailError);
+      }
+
+      alert(licenseFile
+        ? 'Application updated and license PDF uploaded successfully.'
+        : 'Application updated successfully.');
+    } catch (error: any) {
+      alert('Update failed: ' + (error?.message || 'Unknown error'));
+    } finally {
+      setSaving(false);
+    }
+  }
 
 
   async function deleteApp(id: string) {
@@ -284,7 +424,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
-  const counts = { total: apps.length + licenseRecordCount, received: apps.filter(a => a.status === 'Application Received').length, processing: apps.filter(a => a.status === 'Processing').length, completed: apps.filter(a => a.status === 'Completed').length + licenseRecordCount };
+  const counts = { total: apps.length + licenseRecordCount, inProcess: apps.filter(a => a.status !== 'Completed' && a.status !== 'Rejected').length + Math.max(0, licenseRecordCount - licenseCompletedCount), completed: apps.filter(a => a.status === 'Completed').length + licenseCompletedCount };
 
 
 
@@ -304,7 +444,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
-        {tab === 'overview' && <><section className="stats"><Stat icon={<Users />} label="Logged-in Customers" value={customers.length} /><Stat icon={<FileText />} label="Total Applications" value={counts.total} /><Stat icon={<Clock3 />} label="New / Received" value={counts.received} /><Stat icon={<AlertCircle />} label="Processing" value={counts.processing} /><Stat icon={<CheckCircle2 />} label="Completed" value={counts.completed} /></section><section className="quick-grid"><Quick title="Services & Prices" text={`${services.length} services configured`} onClick={() => setTab('services')} /><Quick title="Live Offers" text={`${offers.filter(o => o.is_active).length} offers published`} onClick={() => setTab('offers')} /><Quick title="Reviews" text={`${reviews.filter(r => r.is_active).length} reviews visible`} onClick={() => setTab('reviews')} /><Quick title="Customers & Analytics" text={`${customers.length} customer accounts`} onClick={() => setTab('customers')} /><Quick title="Instagram / SEO" text="Connect social feed and edit SEO" onClick={() => setTab('seo')} /></section></>}
+        {tab === 'overview' && <><section className="stats"><Stat icon={<Users />} label="Logged-in Customers" value={customers.length} /><Stat icon={<FileText />} label="Total Applications" value={counts.total} /><Stat icon={<Clock3 />} label="In Process" value={counts.inProcess} /><Stat icon={<CheckCircle2 />} label="Completed" value={counts.completed} /></section><section className="quick-grid"><Quick title="Services & Prices" text={`${services.length} services configured`} onClick={() => setTab('services')} /><Quick title="Live Offers" text={`${offers.filter(o => o.is_active).length} offers published`} onClick={() => setTab('offers')} /><Quick title="Reviews" text={`${reviews.filter(r => r.is_active).length} reviews visible`} onClick={() => setTab('reviews')} /><Quick title="Customers & Analytics" text={`${customers.length} customer accounts`} onClick={() => setTab('customers')} /><Quick title="Instagram / SEO" text="Connect social feed and edit SEO" onClick={() => setTab('seo')} /></section></>}
 
 
 
@@ -314,7 +454,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
-        {tab === 'applications' && <section className="panel"><div className="toolbar"><div className="search"><Search size={18} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, ID, mobile, service…" /></div><select value={status} onChange={e => setStatus(e.target.value)}><option>All</option>{statuses.map(s => <option key={s}>{s}</option>)}</select></div><div className="table-wrap"><table><thead><tr><th>Application</th><th>Customer</th><th>Service</th><th>Location</th><th>Status</th><th>Date</th></tr></thead><tbody>{loading ? <tr><td colSpan={6} className="empty">Loading…</td></tr> : filtered.length === 0 ? <tr><td colSpan={6} className="empty">No applications found.</td></tr> : filtered.map(a => <tr key={a.id} onClick={() => setSelected(a)} className="clickable"><td><b>{a.application_id || '—'}</b></td><td>{a.full_name}<small>{a.mobile_number}</small></td><td>{a.service}</td><td>{a.city}, {a.state}</td><td><span className="badge">{a.status}</span></td><td>{new Date(a.created_at).toLocaleDateString('en-IN')}</td></tr>)}</tbody></table></div></section>}
+        {tab === 'applications' && <ApplicationCenter apps={apps} loading={loading} onSelect={setSelected} onRefresh={load} />}
 
 
 
@@ -334,7 +474,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
-      </main></div>{selected && <Drawer app={selected} saving={saving} onClose={() => setSelected(null)} onSave={updateApp} onDelete={deleteApp} />}</div>
+      </main></div>{selected && <Drawer app={selected} customers={customers} saving={saving} onClose={() => setSelected(null)} onSave={updateApp} onDelete={deleteApp} />}</div>
 
 
 
@@ -350,11 +490,20 @@ function Quick({ title, text, onClick }: { title: string, text: string, onClick:
 
 
 
-function Drawer({ app, saving, onClose, onSave, onDelete }: { app: AppRow, saving: boolean, onClose: () => void, onSave: (id: string, s: string, n: string) => void, onDelete: (id: string) => void }) {
+function Drawer({ app, customers, saving, onClose, onSave, onDelete }: { app: AppRow, customers: CustomerRow[], saving: boolean, onClose: () => void, onSave: (id: string, s: string, n: string, file?: File | null, linkedUserId?: string | null) => void, onDelete: (id: string) => void }) {
 
 
 
-  const [st, setSt] = React.useState(app.status); const [n, setN] = React.useState(app.notes || '');
+  const initialStatus = statuses.includes(app.status)
+    ? app.status
+    : app.status === 'In Process'
+      ? 'Processing'
+      : 'Application Received';
+  const [st, setSt] = React.useState(initialStatus);
+  const [n, setN] = React.useState(app.notes || '');
+  const [licenseFile, setLicenseFile] = React.useState<File | null>(null);
+  const matchedCustomer = customers.find(c => (c.email || '').trim().toLowerCase() === (app.email || '').trim().toLowerCase());
+  const [linkedCustomerId, setLinkedCustomerId] = React.useState(app.user_id || matchedCustomer?.user_id || '');
 
 
 
@@ -370,7 +519,7 @@ function Drawer({ app, saving, onClose, onSave, onDelete }: { app: AppRow, savin
 
 
 
-  return <div className="overlay" onClick={onClose}><aside className="drawer" onClick={e => e.stopPropagation()}><div className="drawer-head"><div><span className="muted">Application</span><h2>{app.application_id || 'Application'}</h2></div><button onClick={onClose} className="close">×</button></div><div className="details"><h3>Customer Login</h3><div className="login-status"><UserCheck size={16} /><span><b>{app.user_id ? 'Logged-in customer' : 'Legacy / unlinked'}</b><small>{app.user_id ? 'This application is linked to the customer account.' : 'No customer account was linked when this application was created.'}</small></span></div><h3>Customer Details</h3><p><b>{app.full_name}</b></p><p>{app.mobile_number} · {app.email}</p><p>{app.city}, {app.state}</p><div className="contact-row"><a href={`tel:${app.mobile_number}`}><Phone size={16} /> Call</a><a href={`https://wa.me/91${app.whatsapp_number.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> WhatsApp</a></div><h3>Service</h3><p>{app.service}</p>{app.document_url && <p><a className="doc" href={app.document_url} target="_blank" rel="noreferrer">View document — {app.document_name || 'file'}</a></p>}<h3>Status</h3><select value={st} onChange={e => setSt(e.target.value)}>{statuses.map(x => <option key={x}>{x}</option>)}</select><h3>Profit Unlock</h3><div className="finance-grid"><label>Customer Charge (₹)<input type="number" min="0" value={charged} onChange={e => setCharged(e.target.value)} placeholder="e.g. 599" /></label><label>Business Cost (₹)<input type="number" min="0" value={cost} onChange={e => setCost(e.target.value)} placeholder="e.g. 150" /></label></div><div className="profit-box"><span>Estimated Profit</span><b>₹{profit.toLocaleString('en-IN')}</b></div><button className="secondary" disabled={finSaving} onClick={saveFinance}>{finSaving ? 'Saving…' : 'Save Finance & Unlock Analytics'}</button><h3>Admin Notes</h3><textarea value={n} onChange={e => setN(e.target.value)} rows={5} /><button className="primary save" disabled={saving} onClick={() => onSave(app.id, st, n)}>{saving ? 'Saving…' : 'Save Changes + Email'}</button><button type="button" className="mini danger" disabled={saving} onClick={() => onDelete(app.id)} style={{ marginTop: 12, padding: '10px 14px' }}><Trash2 size={16} /> {saving ? 'Please wait…' : 'Delete Application'}</button></div></aside></div>
+  return <div className="overlay" onClick={onClose}><aside className="drawer" onClick={e => e.stopPropagation()}><div className="drawer-head"><div><span className="muted">Application</span><h2>{app.application_id || 'Application'}</h2></div><button onClick={onClose} className="close">×</button></div><div className="details"><h3>Customer Login Account</h3><div className="login-status"><UserCheck size={16} /><span><b>{linkedCustomerId ? 'Customer account selected' : 'Not linked'}</b><small>License access will be restricted to the selected authenticated account.</small></span></div><label>Link registered customer by email<select value={linkedCustomerId} onChange={e => { setLinkedCustomerId(e.target.value); setLicenseFile(null); }}><option value="">Select customer account…</option>{customers.map(c => <option key={c.user_id} value={c.user_id}>{c.email || 'No email'} — {c.full_name}</option>)}</select></label><h3>Customer Details</h3><p><b>{app.full_name}</b></p><p>{app.mobile_number} · {app.email}</p><p>{app.city}, {app.state}</p><div className="contact-row"><a href={`tel:${app.mobile_number}`}><Phone size={16} /> Call</a><a href={`https://wa.me/91${app.whatsapp_number.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> WhatsApp</a></div><h3>Service</h3><p>{app.service}</p>{app.document_url && <p><a className="doc" href={app.document_url} target="_blank" rel="noreferrer">View document — {app.document_name || 'file'}</a></p>}<h3>Status</h3><select value={st} onChange={e => { setSt(e.target.value); setLicenseFile(null); }}>{statuses.map(x => <option key={x}>{x}</option>)}</select>{st === 'Completed' && <section className="editor-card" style={{ marginTop: 14 }}><h3><Upload size={17} /> Completed License PDF</h3><p>Upload the final license PDF. The linked customer can access it after logging in.</p>{linkedCustomerId ? <><label>Choose License PDF<input key={licenseFile?.name || 'empty-license-file'} type="file" accept="application/pdf,.pdf" onChange={e => setLicenseFile(e.target.files?.[0] || null)} /></label><small>PDF only · Maximum 10 MB · Private customer storage.</small>{licenseFile && <p>Selected file: <b>{licenseFile.name}</b></p>}{app.license_file_path && <p><b>Currently uploaded:</b> {app.license_file_name || 'License PDF'}{app.license_uploaded_at ? ` · ${new Date(app.license_uploaded_at).toLocaleString('en-IN')}` : ''}</p>}</> : <p className="error">Customer login is not linked to this application. Link a registered customer account before uploading a customer-downloadable license.</p>}</section>}{app.license_file_path && <p><a className="doc" href="#" onClick={async e => { e.preventDefault(); const { data, error } = await supabase.storage.from('customer-licenses').createSignedUrl(app.license_file_path!, 60, { download: app.license_file_name || true }); if (error || !data?.signedUrl) return alert(error?.message || 'Could not create secure download link.'); window.open(data.signedUrl, '_blank', 'noopener,noreferrer'); }}>View / Download uploaded license</a></p>}<h3>Profit Unlock</h3><div className="finance-grid"><label>Customer Charge (₹)<input type="number" min="0" value={charged} onChange={e => setCharged(e.target.value)} placeholder="e.g. 599" /></label><label>Business Cost (₹)<input type="number" min="0" value={cost} onChange={e => setCost(e.target.value)} placeholder="e.g. 150" /></label></div><div className="profit-box"><span>Estimated Profit</span><b>₹{profit.toLocaleString('en-IN')}</b></div><button className="secondary" disabled={finSaving} onClick={saveFinance}>{finSaving ? 'Saving…' : 'Save Finance & Unlock Analytics'}</button><h3>Admin Notes</h3><textarea value={n} onChange={e => setN(e.target.value)} rows={5} /><button className="primary save" disabled={saving} onClick={() => onSave(app.id, st, n, licenseFile, linkedCustomerId || null)}>{saving ? 'Saving…' : 'Save Changes + Email'}</button><button type="button" className="mini danger" disabled={saving} onClick={() => onDelete(app.id)} style={{ marginTop: 12, padding: '10px 14px' }}><Trash2 size={16} /> {saving ? 'Please wait…' : 'Delete Application'}</button></div></aside></div>
 
 
 
@@ -670,15 +819,61 @@ function daysFromToday(value: string) {
   return Math.round((target.getTime() - new Date(ty, tm - 1, td).getTime()) / 86400000);
 }
 
+function ApplicationCenter({ apps, loading, onSelect, onRefresh }: { apps: AppRow[]; loading: boolean; onSelect: (app: AppRow) => void; onRefresh: () => void }) {
+  const [licenseRows, setLicenseRows] = React.useState<LicenseRow[]>([]);
+  const [licenseLoading, setLicenseLoading] = React.useState(true);
+  const [licenseStatus, setLicenseStatus] = React.useState('All');
+  const [webStatus, setWebStatus] = React.useState('All Statuses');
+  const [query, setQuery] = React.useState('');
+
+  async function loadLicenseApplications() {
+    setLicenseLoading(true);
+    const { data, error } = await supabase.from('customer_license_records').select('*').order('created_at', { ascending: false });
+    if (error) alert('Customer License Applications load nahi hui: ' + error.message);
+    setLicenseRows((data || []) as LicenseRow[]);
+    setLicenseLoading(false);
+  }
+  React.useEffect(() => { loadLicenseApplications(); }, []);
+
+  async function changeLicenseStatus(row: LicenseRow, next: 'In Process' | 'Completed') {
+    const { data, error } = await supabase.from('customer_license_records').update({ status: next, updated_at: new Date().toISOString() }).eq('id', row.id).select().single();
+    if (error) return alert('Status update nahi hua: ' + error.message);
+    setLicenseRows(current => current.map(item => item.id === row.id ? data as LicenseRow : item));
+  }
+
+  const filteredWeb = apps.filter(a => [a.application_id, a.full_name, a.mobile_number, a.service, a.city, a.state].join(' ').toLowerCase().includes(query.toLowerCase()) && (webStatus === 'All' || webStatus === 'All Statuses' || a.status === webStatus));
+  const filteredLicenses = licenseRows.filter(r => [r.application_id, r.customer_name, r.phone_number, r.business_name, r.license_type].join(' ').toLowerCase().includes(query.toLowerCase()) && (licenseStatus === 'All' || r.status === licenseStatus));
+
+  return <div className="manager" style={{ width: "100%", maxWidth: "100%", margin: "0 auto" }}>
+    <section className="panel" style={{ width: "100%", boxSizing: "border-box" }}>
+      <div className="customer-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20, width: "calc(100% - 40px)", margin: "0 auto", padding: "8px 4px" }}><div><h3 style={{ margin: 0 }}>Website Applications</h3></div><span className="badge" style={{ flexShrink: 0, marginRight: 4 }}>{apps.length} Records</span></div>
+      <div className="toolbar"><div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, ID, mobile, service…" /></div><select value={webStatus} onChange={e => setWebStatus(e.target.value)}><option value="All Statuses">All Statuses</option>{statuses.map(x => <option key={x}>{x}</option>)}</select><button className="secondary" onClick={onRefresh}><RefreshCw size={15} /> Refresh</button></div>
+      <div className="quick-grid" style={{ display: "flex", justifyContent: "flex-start", alignItems: "stretch", gap: 14, flexWrap: "wrap", width: "calc(100% - 64px)", margin: "0 auto", paddingLeft: "clamp(16px, 7vw, 88px)", boxSizing: "border-box" }}>
+        <div className="quick" style={{ flex: "0 1 250px", maxWidth: 280 }}><b>In Progress</b><span>{apps.filter(x => x.status !== 'Completed' && x.status !== 'Rejected').length} applications</span></div>
+        <div className="quick" style={{ flex: "0 1 250px", maxWidth: 280 }}><b>Completed</b><span>{apps.filter(x => x.status === 'Completed').length} applications</span></div>
+        <div className="quick" style={{ flex: "0 1 250px", maxWidth: 280 }}><b>Rejected</b><span>{apps.filter(x => x.status === 'Rejected').length} applications</span></div>
+      </div>
+      <div className="table-wrap"><table><thead><tr><th>Application ID</th><th>Customer</th><th>Service</th><th>Location</th><th>Status</th><th>Date</th></tr></thead><tbody>{loading ? <tr><td colSpan={6} className="empty">Loading…</td></tr> : filteredWeb.length === 0 ? <tr><td colSpan={6} className="empty">No website applications found.</td></tr> : filteredWeb.map(a => <tr key={a.id} onClick={() => onSelect(a)} className="clickable"><td><b>{a.application_id || '—'}</b></td><td>{a.full_name}<small>{a.mobile_number}</small></td><td>{a.service}</td><td>{a.city}, {a.state}</td><td><span className="badge">{a.status}</span></td><td>{a.created_at ? new Date(a.created_at).toLocaleDateString('en-IN') : '—'}</td></tr>)}</tbody></table></div>
+    </section>
+    <section className="panel" style={{ width: "100%", boxSizing: "border-box" }}>
+      <div className="customer-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20, width: "calc(100% - 40px)", margin: "0 auto", padding: "8px 4px" }}><div><h3 style={{ margin: 0 }}>Customer License Applications</h3></div><span className="badge" style={{ flexShrink: 0, marginRight: 4 }}>{licenseRows.length} Records</span></div>
+      <div className="toolbar"><div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search customer, application ID, phone, license…" /></div><select value={licenseStatus} onChange={e => setLicenseStatus(e.target.value)}><option>All</option>{manualLicenseStatuses.map(x => <option key={x}>{x}</option>)}</select><button className="secondary" onClick={loadLicenseApplications}><RefreshCw size={15} /> Refresh</button></div>
+      <div className="quick-grid" style={{ display: "flex", justifyContent: "flex-start", alignItems: "stretch", gap: 14, flexWrap: "wrap", width: "calc(100% - 64px)", margin: "0 auto", paddingLeft: "clamp(16px, 7vw, 88px)", boxSizing: "border-box" }}><div className="quick" style={{ flex: "0 1 250px", maxWidth: 280 }}><b>In Process</b><span>{licenseRows.filter(x => x.status === 'In Process').length} applications</span></div><div className="quick" style={{ flex: "0 1 250px", maxWidth: 280 }}><b>Completed</b><span>{licenseRows.filter(x => x.status === 'Completed').length} applications</span></div></div>
+      <div className="table-wrap"><table><thead><tr><th>Application ID</th><th>Customer</th><th>Business</th><th>License</th><th>Status</th><th>Profit</th><th>License File</th></tr></thead><tbody>{licenseLoading ? <tr><td colSpan={7} className="empty">Loading…</td></tr> : filteredLicenses.length === 0 ? <tr><td colSpan={7} className="empty">No customer license applications found.</td></tr> : filteredLicenses.map(row => <tr key={row.id}><td><b>{row.application_id || '—'}</b></td><td>{row.customer_name}<small>{row.phone_number}</small></td><td>{row.business_name}<small>{row.business_type}</small></td><td>{row.license_type}</td><td><select value={row.status || 'In Process'} onChange={e => changeLicenseStatus(row, e.target.value as 'In Process' | 'Completed')}>{manualLicenseStatuses.map(x => <option key={x}>{x}</option>)}</select></td><td>{row.profit_unlock && row.amount_charged != null && row.business_cost != null ? `${Number(row.amount_charged) - Number(row.business_cost) < 0 ? '−' : ''}₹${Math.abs(Number(row.amount_charged) - Number(row.business_cost)).toLocaleString('en-IN')}` : 'Not calculated'}</td><td>{row.license_file_path ? <span className="badge">Uploaded</span> : 'Not uploaded'}</td></tr>)}</tbody></table></div>
+    </section>
+  </div>;
+}
+
 function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) {
   const emptyForm = {
-    customer_name: '', phone_number: '', license_number: '', business_name: '', business_type: '',
-    license_type: 'FSSAI', created_date: dateOnlyToday(), duration_years: '1',
-    amount_charged: '', village_city: '', expiry_date: '', notes: '',
-    pincode: '', state: '', district: '', city: '', post_office_name: '', is_lifetime: false
+    customer_name: '', customer_email: '', phone_number: '', license_number: '', business_name: '', business_type: '',
+    license_type: 'FSSAI', created_date: dateOnlyToday(), duration_years: '1', amount_charged: '',
+    business_cost: '', profit_unlock: false, status: 'In Process' as 'In Process' | 'Completed', user_id: '',
+    village_city: '', expiry_date: '', notes: '', pincode: '', state: '', district: '', city: '',
+    post_office_name: '', is_lifetime: false
   };
   const [rows, setRows] = React.useState<LicenseRow[]>([]);
-  const [webApps, setWebApps] = React.useState<AppRow[]>([]);
+  const [customers, setCustomers] = React.useState<CustomerRow[]>([]);
   const [form, setForm] = React.useState<any>(emptyForm);
   const [editing, setEditing] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState('');
@@ -688,17 +883,19 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
   const [postalOptions, setPostalOptions] = React.useState<any[]>([]);
   const [pinStatus, setPinStatus] = React.useState('');
   const [selectedPostalId, setSelectedPostalId] = React.useState('');
+  const [licenseFile, setLicenseFile] = React.useState<File | null>(null);
+  const formPanelRef = React.useRef<HTMLElement | null>(null);
 
   async function loadRows() {
     setLoadingRows(true);
-    const [licenses, applications] = await Promise.all([
+    const [licenses, customerResult] = await Promise.all([
       supabase.from('customer_license_records').select('*').order('created_at', { ascending: false }),
-      supabase.from('applications').select('*').order('created_at', { ascending: false })
+      supabase.rpc('admin_customer_overview')
     ]);
     if (licenses.error) alert('License records load nahi ho sake: ' + licenses.error.message);
-    if (applications.error) alert('Website applications load nahi ho sake: ' + applications.error.message);
+    if (customerResult.error) console.warn('Customer account list unavailable:', customerResult.error.message);
     setRows((licenses.data || []) as LicenseRow[]);
-    setWebApps((applications.data || []) as AppRow[]);
+    setCustomers((customerResult.data || []) as CustomerRow[]);
     setLoadingRows(false);
   }
   React.useEffect(() => { loadRows(); }, []);
@@ -706,34 +903,18 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
   React.useEffect(() => {
     if (!form.is_lifetime && form.created_date && form.duration_years) {
       setForm((f: any) => ({ ...f, expiry_date: addYearsToDate(f.created_date, Number(f.duration_years)) }));
-    } else if (form.is_lifetime) {
-      setForm((f: any) => ({ ...f, expiry_date: '' }));
-    }
+    } else if (form.is_lifetime) setForm((f: any) => ({ ...f, expiry_date: '' }));
   }, [form.created_date, form.duration_years, form.is_lifetime]);
 
   async function lookupPincode(pin: string) {
-    setPostalOptions([]);
-    setSelectedPostalId('');
-    setPinStatus('');
+    setPostalOptions([]); setSelectedPostalId(''); setPinStatus('');
     setForm((f: any) => ({ ...f, state: '', district: '', city: '', post_office_name: '', village_city: '' }));
     if (!/^\d{6}$/.test(pin)) return;
     setPinStatus('Searching PIN Code…');
-    const { data, error } = await supabase
-      .from('india_postal_locations')
-      .select('id,pincode,post_office_name,district_id,state_id,taluk')
-      .eq('pincode', pin)
-      .eq('is_active', true)
-      .order('post_office_name');
-    if (error) {
-      setPinStatus('PIN lookup failed: ' + error.message);
-      return;
-    }
-    if (!data || data.length === 0) {
-      setPinStatus('Is PIN Code ke liye koi Post Office nahi mila.');
-      return;
-    }
-    setPostalOptions(data);
-    setPinStatus(`${data.length} Post Office option(s) found. Correct Post Office select karein.`);
+    const { data, error } = await supabase.from('india_postal_locations').select('id,pincode,post_office_name,district_id,state_id,taluk').eq('pincode', pin).eq('is_active', true).order('post_office_name');
+    if (error) { setPinStatus('PIN lookup failed: ' + error.message); return; }
+    if (!data || data.length === 0) { setPinStatus('Is PIN Code ke liye koi Post Office nahi mila.'); return; }
+    setPostalOptions(data); setPinStatus(`${data.length} Post Office option(s) found. Correct Post Office select karein.`);
     if (data.length === 1) await choosePostOffice(data[0].id, data);
   }
 
@@ -745,93 +926,101 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
       supabase.from('india_districts').select('name').eq('id', office.district_id).single(),
       supabase.from('india_states').select('name').eq('id', office.state_id).single()
     ]);
-    if (districtError || stateError) {
-      setPinStatus('Post Office mila, lekin State/District load nahi hua: ' + (districtError?.message || stateError?.message));
-      return;
-    }
+    if (districtError || stateError) { setPinStatus('Post Office mila, lekin State/District load nahi hua: ' + (districtError?.message || stateError?.message)); return; }
     const locality = office.post_office_name || office.taluk || '';
-    setForm((f: any) => ({
-      ...f,
-      pincode: office.pincode,
-      state: stateRow?.name || '',
-      district: districtRow?.name || '',
-      city: locality,
-      post_office_name: office.post_office_name || '',
-      village_city: locality
-    }));
+    setForm((f: any) => ({ ...f, pincode: office.pincode, state: stateRow?.name || '', district: districtRow?.name || '', city: locality, post_office_name: office.post_office_name || '', village_city: locality }));
     setPinStatus('PIN Code, State, District aur Post Office selected.');
   }
 
   function resetForm() {
-    setEditing(null);
-    setPostalOptions([]);
-    setSelectedPostalId('');
-    setPinStatus('');
+    setEditing(null); setPostalOptions([]); setSelectedPostalId(''); setPinStatus(''); setLicenseFile(null);
     setForm({ ...emptyForm, created_date: dateOnlyToday() });
   }
 
   function startEdit(row: LicenseRow) {
-    setEditing(row.id);
-    setPostalOptions([]);
-    setSelectedPostalId('');
+    setEditing(row.id); setPostalOptions([]); setSelectedPostalId(''); setLicenseFile(null);
     setForm({
-      customer_name: row.customer_name || '', phone_number: row.phone_number || '', license_number: row.license_number || '',
-      business_name: row.business_name || '', business_type: row.business_type || '',
-      license_type: row.license_type || 'FSSAI', created_date: row.created_date,
-      duration_years: row.is_lifetime ? 'lifetime' : String(row.duration_years || 1),
+      customer_name: row.customer_name || '', customer_email: row.customer_email || customers.find(c => c.user_id === row.user_id)?.email || '', phone_number: row.phone_number || '', license_number: row.license_number || '',
+      business_name: row.business_name || '', business_type: row.business_type || '', license_type: row.license_type || 'FSSAI',
+      created_date: row.created_date, duration_years: row.is_lifetime ? 'lifetime' : String(row.duration_years || 1),
       amount_charged: row.amount_charged == null ? '' : String(row.amount_charged),
-      village_city: row.village_city || '', expiry_date: row.expiry_date || '',
-      notes: row.notes || '', pincode: row.pincode || '', state: row.state || '',
-      district: row.district || '', city: row.city || '', post_office_name: row.post_office_name || '',
-      is_lifetime: !!row.is_lifetime
+      business_cost: row.business_cost == null ? '' : String(row.business_cost), profit_unlock: !!row.profit_unlock,
+      status: row.status || 'In Process', user_id: row.user_id || customers.find(c => (c.email || '').trim().toLowerCase() === (row.customer_email || '').trim().toLowerCase())?.user_id || '', village_city: row.village_city || '',
+      expiry_date: row.expiry_date || '', notes: row.notes || '', pincode: row.pincode || '', state: row.state || '',
+      district: row.district || '', city: row.city || '', post_office_name: row.post_office_name || '', is_lifetime: !!row.is_lifetime
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  }
+
+  async function uploadLicense(row: LicenseRow, file: File) {
+    if (row.status !== 'Completed') throw new Error('License PDF sirf Completed status par upload ho sakti hai.');
+    if (!row.customer_email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.customer_email)) throw new Error('Valid customer email required hai.');
+    if (file.type !== 'application/pdf' || !file.name.toLowerCase().endsWith('.pdf')) throw new Error('Sirf PDF file upload karein.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('PDF file 10 MB se chhoti honi chahiye.');
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const folderId = row.application_id || row.id;
+    const path = `${row.id}/${folderId}/${Date.now()}-${safeName}`;
+    const { error: uploadError } = await supabase.storage.from('customer-licenses').upload(path, file, { contentType: 'application/pdf', upsert: false });
+    if (uploadError) throw uploadError;
+    const { error: updateError } = await supabase.from('customer_license_records').update({ license_file_path: path, license_file_name: file.name, license_uploaded_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', row.id);
+    if (updateError) {
+      await supabase.storage.from('customer-licenses').remove([path]);
+      throw updateError;
+    }
+  }
+
+  async function openLicense(row: LicenseRow) {
+    if (!row.license_file_path) return alert('Is record ke liye PDF upload nahi hui hai.');
+    const { data, error } = await supabase.storage.from('customer-licenses').createSignedUrl(row.license_file_path, 60);
+    if (error || !data?.signedUrl) return alert('License open nahi hua: ' + (error?.message || 'Signed URL unavailable'));
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
   }
 
   async function saveRecord() {
-    if (!form.customer_name.trim() || !form.phone_number.trim() || !form.business_name.trim() ||
-      !form.business_type.trim() || !form.license_type || !form.created_date ||
-      (!form.is_lifetime && !form.duration_years) || form.amount_charged === '' ||
-      !form.village_city.trim()) {
-      return alert('Customer, Phone, Business, License Type, Created Date, Duration, Amount aur City/Post Office required hain.');
+    if (!form.customer_name.trim() || !form.phone_number.trim() || !form.customer_email.trim() || !form.business_name.trim() || !form.business_type.trim() || !form.license_type || !form.created_date || (!form.is_lifetime && !form.duration_years) || !form.village_city.trim()) {
+      return alert('Customer Name, Phone, Customer Email, Business Name, Business Type, License Type, Created Date, Duration aur Village/City required hain.');
     }
     if (!/^\d{10}$/.test(form.phone_number)) return alert('Customer mobile number exactly 10 digits ka hona chahiye.');
     if (form.pincode && !/^\d{6}$/.test(form.pincode)) return alert('PIN Code exactly 6 digits ka hona chahiye.');
-    if (Number(form.amount_charged) < 0 || !Number.isFinite(Number(form.amount_charged))) return alert('Valid Amount Charged enter karein.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.customer_email.trim())) return alert('Valid customer email enter karein.');
+    if (form.amount_charged !== '' && (Number(form.amount_charged) < 0 || !Number.isFinite(Number(form.amount_charged)))) return alert('Valid Customer Rate enter karein.');
+    if (form.business_cost !== '' && (Number(form.business_cost) < 0 || !Number.isFinite(Number(form.business_cost)))) return alert('Valid Business Cost enter karein.');
+    if (licenseFile && form.status !== 'Completed') return alert('License PDF upload karne se pehle Application Status Completed karein.');
 
     const lifetime = !!form.is_lifetime;
     const duration = lifetime ? null : Number(form.duration_years);
     const payload = {
-      customer_name: form.customer_name.trim(), phone_number: form.phone_number,
-      license_number: form.license_number.trim() || null,
-      business_name: form.business_name.trim(), business_type: form.business_type.trim(),
-      license_type: form.license_type, created_date: form.created_date,
-      duration_years: duration, is_lifetime: lifetime,
-      amount_charged: Number(form.amount_charged),
-      village_city: form.village_city.trim(),
-      pincode: form.pincode || null, state: form.state || null, district: form.district || null,
-      city: form.city || null, post_office_name: form.post_office_name || null,
-      notes: form.notes.trim() || null,
-      expiry_date: lifetime ? null : (form.expiry_date || addYearsToDate(form.created_date, duration || 1))
+      customer_name: form.customer_name.trim(), customer_email: form.customer_email.trim().toLowerCase() || null, phone_number: form.phone_number, license_number: form.license_number.trim() || null,
+      business_name: form.business_name.trim(), business_type: form.business_type.trim(), license_type: form.license_type,
+      created_date: form.created_date, duration_years: duration, is_lifetime: lifetime, amount_charged: form.amount_charged === '' ? null : Number(form.amount_charged),
+      business_cost: form.business_cost === '' ? null : Number(form.business_cost),
+      profit_unlock: !!form.profit_unlock && form.amount_charged !== '' && form.business_cost !== '', status: form.status, user_id: form.user_id || null,
+      village_city: form.village_city.trim(), pincode: form.pincode || null, state: form.state || null, district: form.district || null,
+      city: form.city || null, post_office_name: form.post_office_name || null, notes: form.notes.trim() || null,
+      expiry_date: lifetime ? null : (form.expiry_date || addYearsToDate(form.created_date, duration || 1)), updated_at: new Date().toISOString()
     };
     setSavingRow(true);
-    const result = editing
-      ? await supabase.from('customer_license_records').update(payload).eq('id', editing).select().single()
-      : await supabase.from('customer_license_records').insert(payload).select().single();
-    setSavingRow(false);
-    if (result.error) return alert('Record save nahi hua: ' + result.error.message);
-    resetForm();
-    await loadRows();
-    onRecordsChanged();
+    try {
+      const result = editing
+        ? await supabase.from('customer_license_records').update(payload).eq('id', editing).select().single()
+        : await supabase.from('customer_license_records').insert(payload).select().single();
+      if (result.error || !result.data) throw result.error || new Error('Record save nahi hua.');
+      if (licenseFile) await uploadLicense(result.data as LicenseRow, licenseFile);
+      alert(editing ? 'Customer License Record updated.' : 'Customer License Record saved.');
+      resetForm(); await loadRows(); onRecordsChanged();
+    } catch (err: any) {
+      alert('Record save/upload nahi hua: ' + (err?.message || 'Unknown error'));
+    } finally { setSavingRow(false); }
   }
 
   async function deleteRecord(id: string) {
     if (!window.confirm('Is customer license record ko permanently delete karna hai?')) return;
+    const row = rows.find(x => x.id === id);
     const { error } = await supabase.from('customer_license_records').delete().eq('id', id);
     if (error) alert('Delete failed: ' + error.message);
     else {
-      setRows(current => current.filter(row => row.id !== id));
-      onRecordsChanged();
+      if (row?.license_file_path) await supabase.storage.from('customer-licenses').remove([row.license_file_path]);
+      setRows(current => current.filter(item => item.id !== id)); onRecordsChanged();
     }
   }
 
@@ -842,54 +1031,60 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
   }
 
   const filteredRows = rows.filter(row => {
-    const text = [row.customer_name, row.phone_number, row.business_name, row.business_type,
-    row.license_type, row.village_city, row.pincode, row.state, row.district, row.notes].join(' ').toLowerCase();
+    const text = [row.application_id, row.customer_name, row.customer_email, row.phone_number, row.business_name, row.business_type, row.license_type, row.village_city, row.pincode, row.state, row.district, row.notes].join(' ').toLowerCase();
     if (!text.includes(query.toLowerCase())) return false;
     const days = row.expiry_date ? daysFromToday(row.expiry_date) : null;
     if (filter === 'upcoming') return days !== null && days >= 0 && days <= 30;
     if (filter === 'expired') return days !== null && days < 0;
     if (filter === 'contacted') return !!row.contacted_at;
     if (filter === 'no-expiry') return !row.expiry_date;
+    if (filter === 'in-process') return row.status === 'In Process';
+    if (filter === 'completed') return row.status === 'Completed';
     return true;
   });
   const upcoming = rows.filter(r => { const d = r.expiry_date ? daysFromToday(r.expiry_date) : null; return d !== null && d >= 0 && d <= 30; });
   const expired = rows.filter(r => r.expiry_date && (daysFromToday(r.expiry_date) ?? 0) < 0);
-  const dueReminders = rows.filter(r => r.expiry_date && (daysFromToday(r.expiry_date) ?? 99999) <= 30)
-    .sort((a, b) => (a.expiry_date || '').localeCompare(b.expiry_date || ''));
+  const dueReminders = rows.filter(r => r.expiry_date && (daysFromToday(r.expiry_date) ?? 99999) <= 30).sort((a, b) => (a.expiry_date || '').localeCompare(b.expiry_date || ''));
+  const estimatedProfit = Number(form.amount_charged || 0) - Number(form.business_cost || 0);
+  const canEstimateProfit = form.amount_charged !== '' && form.business_cost !== '';
 
   function exportCsv() {
-    const headers = ['Customer Name', 'Phone Number', 'License Number', 'Business Name', 'Business Type', 'License Type', 'Created Date', 'Duration', 'Amount Charged', 'PIN Code', 'State', 'District', 'City / Post Office', 'Notes', 'Expiry Date', 'Contacted At'];
-    const data = filteredRows.map(r => [r.customer_name, r.phone_number, r.license_number || '', r.business_name, r.business_type, r.license_type, r.created_date, r.is_lifetime ? 'Lifetime' : `${r.duration_years || ''} Year(s)`, r.amount_charged, r.pincode, r.state, r.district, r.post_office_name || r.city || r.village_city, r.notes, r.expiry_date, r.contacted_at || '']);
+    const headers = ['Application ID', 'Status', 'Customer Name', 'Customer Email', 'Phone Number', 'License Number', 'Business Name', 'Business Type', 'License Type', 'Created Date', 'Duration', 'Customer Charges', 'Business Cost', 'Estimated Profit', 'PIN Code', 'State', 'District', 'City / Post Office', 'Notes', 'Expiry Date', 'Contacted At'];
+    const data = filteredRows.map(r => [r.application_id, r.status, r.customer_name, r.customer_email || '', r.phone_number, r.license_number || '', r.business_name, r.business_type, r.license_type, r.created_date, r.is_lifetime ? 'Lifetime' : `${r.duration_years || ''} Year(s)`, r.amount_charged, r.business_cost, r.profit_unlock ? Number(r.amount_charged || 0) - Number(r.business_cost || 0) : '', r.pincode, r.state, r.district, r.post_office_name || r.city || r.village_city, r.notes, r.expiry_date, r.contacted_at || '']);
     const cell = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const csv = '\uFEFF' + [headers, ...data].map(line => line.map(cell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = `hakimi-license-records-${dateOnlyToday()}.csv`; link.click();
-    URL.revokeObjectURL(url);
+    const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `hakimi-license-records-${dateOnlyToday()}.csv`; link.click(); URL.revokeObjectURL(url);
   }
 
   return <div className="manager">
-    <section className="editor-card">
-      <div className="section-head"><div><h3>{editing ? 'Edit Customer License' : 'Add Customer License'}</h3></div></div>
+    <section className="editor-card" ref={formPanelRef}>
+      <div className="section-head"><div><h3>{editing ? 'Edit Customer License' : 'Add Customer License'}</h3><p>Every manual record gets a unique Application ID automatically.</p></div></div>
       <div className="form-grid">
-        <label>Customer Name<input required value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} placeholder="Customer full name" /></label>
-        <label>Customer Phone Number<input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required value={form.phone_number} onChange={e => setForm({ ...form, phone_number: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="Enter 10 digit mobile number" /></label>
-        <label>License Number (Optional)<input value={form.license_number} onChange={e => setForm({ ...form, license_number: e.target.value })} placeholder="Enter license number (optional)" /></label>
-        <label>Business Name<input required value={form.business_name} onChange={e => setForm({ ...form, business_name: e.target.value })} placeholder="Business / shop name" /></label>
-        <label>Business Type<input required value={form.business_type} onChange={e => setForm({ ...form, business_type: e.target.value })} placeholder="e.g. Restaurant, Pharma Distributor" /></label>
-        <label>License Type<select required value={form.license_type} onChange={e => setForm({ ...form, license_type: e.target.value })}>{['FSSAI', 'Shop Act', 'Udyam', 'GST', 'IEC', 'Other'].map(v => <option key={v}>{v}</option>)}</select></label>
-        <label>License Created Date<input required type="date" value={form.created_date} onChange={e => setForm({ ...form, created_date: e.target.value })} /></label>
-        <label>License Duration<select required value={form.is_lifetime ? 'lifetime' : form.duration_years} onChange={e => setForm({ ...form, is_lifetime: e.target.value === 'lifetime', duration_years: e.target.value === 'lifetime' ? '' : e.target.value, expiry_date: e.target.value === 'lifetime' ? '' : form.expiry_date })}><option value="1">1 Year</option><option value="2">2 Years</option><option value="3">3 Years</option><option value="4">4 Years</option><option value="5">5 Years</option><option value="lifetime">Lifetime</option></select></label>
-        <label>Amount Charged (₹)<input required type="number" min="0" step="0.01" value={form.amount_charged} onChange={e => setForm({ ...form, amount_charged: e.target.value })} placeholder="e.g. 999" /></label>
+        <label>Customer Name <span className="required-star">*</span><input required value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} placeholder="Customer full name" /></label>
+        <label>Customer Phone Number <span className="required-star">*</span><input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required value={form.phone_number} onChange={e => setForm({ ...form, phone_number: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="Enter 10 digit mobile number" /></label>
+        {editing && <label>Application ID<input readOnly value={rows.find(r => r.id === editing)?.application_id || 'Generated after save'} /></label>}
+        <label>Customer Login Email <span className="required-star">*</span><input required type="email" autoComplete="email" value={form.customer_email} onChange={e => { const email = e.target.value.trim().toLowerCase(); const matched = customers.find(c => (c.email || '').trim().toLowerCase() === email); setForm((f: any) => ({ ...f, customer_email: e.target.value, user_id: matched?.user_id || '' })); }} placeholder="Enter customer email" /><small>{form.customer_email && form.user_id ? 'Existing account found. License will be linked to this account.' : form.customer_email ? 'Account not registered yet. Save the record now; when the customer registers with this exact email and verifies it, the license will link automatically.' : 'Required. Customer must later register/login using this same email to access the license.'}</small></label>
+        <label>License Number <span className="optional-hint">Optional</span><input value={form.license_number} onChange={e => setForm({ ...form, license_number: e.target.value })} placeholder="Enter license number" /></label>
+        <label>Business Name <span className="required-star">*</span><input required value={form.business_name} onChange={e => setForm({ ...form, business_name: e.target.value })} placeholder="Business / shop name" /></label>
+        <label>Business Type <span className="required-star">*</span><input required value={form.business_type} onChange={e => setForm({ ...form, business_type: e.target.value })} placeholder="e.g. Restaurant, Pharma Distributor" /></label>
+        <label>License Type <span className="required-star">*</span><select required value={form.license_type} onChange={e => setForm({ ...form, license_type: e.target.value })}>{['FSSAI', 'Shop Act', 'Udyam', 'GST', 'IEC', 'Other'].map(v => <option key={v}>{v}</option>)}</select></label>
+        <label>License Created Date <span className="required-star">*</span><input required type="date" value={form.created_date} onChange={e => setForm({ ...form, created_date: e.target.value })} /></label>
+        <label>License Duration <span className="required-star">*</span><select required value={form.is_lifetime ? 'lifetime' : form.duration_years} onChange={e => setForm({ ...form, is_lifetime: e.target.value === 'lifetime', duration_years: e.target.value === 'lifetime' ? '' : e.target.value, expiry_date: e.target.value === 'lifetime' ? '' : form.expiry_date })}><option value="1">1 Year</option><option value="2">2 Years</option><option value="3">3 Years</option><option value="4">4 Years</option><option value="5">5 Years</option><option value="lifetime">Lifetime</option></select></label>
+        <label>Customer Rate / Charges (₹) <span className="optional-hint">Optional</span><input type="number" min="0" step="0.01" value={form.amount_charged} onChange={e => setForm({ ...form, amount_charged: e.target.value })} placeholder="e.g. 999" /></label>
+        <label>Application Status <span className="required-star">*</span><select value={form.status} onChange={e => { setForm({ ...form, status: e.target.value }); if (e.target.value !== 'Completed') setLicenseFile(null); }}><option>In Process</option><option>Completed</option></select></label>
+        <label className="check wide"><input type="checkbox" checked={!!form.profit_unlock} onChange={e => setForm({ ...form, profit_unlock: e.target.checked })} /> Profit Unlock <span className="optional-hint">Optional</span></label>
+        {form.profit_unlock && <><label>Business Cost (₹) <span className="optional-hint">Optional</span><input type="number" min="0" step="0.01" value={form.business_cost} onChange={e => setForm({ ...form, business_cost: e.target.value })} placeholder="Enter business cost" /></label>{canEstimateProfit && <div className="profit-box"><span>{estimatedProfit >= 0 ? 'Estimated Profit' : 'Estimated Loss'}<small style={{ display: 'block', fontWeight: 400, marginTop: 4 }}>Customer Rate ₹{Number(form.amount_charged).toLocaleString('en-IN')} − Business Cost ₹{Number(form.business_cost).toLocaleString('en-IN')}</small></span><b>{estimatedProfit < 0 ? '−' : ''}₹{Math.abs(estimatedProfit).toLocaleString('en-IN')}</b></div>}</>}
         <label>PIN Code<input inputMode="numeric" maxLength={6} value={form.pincode} onChange={e => { const pin = e.target.value.replace(/\D/g, '').slice(0, 6); setForm({ ...form, pincode: pin }); if (pin.length === 6) lookupPincode(pin); else { setPostalOptions([]); setPinStatus(''); setSelectedPostalId(''); setForm((f: any) => ({ ...f, pincode: pin, state: '', district: '', city: '', post_office_name: '', village_city: '' })); } }} placeholder="Enter 6 digit PIN Code" /></label>
         {postalOptions.length > 0 && <label className="wide">Select Post Office / City<select value={selectedPostalId} onChange={e => choosePostOffice(e.target.value)}><option value="">Choose correct Post Office</option>{postalOptions.map((office: any) => <option key={office.id} value={office.id}>{office.post_office_name}{office.taluk ? ` — ${office.taluk}` : ''}</option>)}</select></label>}
         {pinStatus && <p className="wide muted">{pinStatus}</p>}
         <label>State<input readOnly value={form.state} placeholder="Auto-filled from PIN Code" /></label>
         <label>District<input readOnly value={form.district} placeholder="Auto-filled from PIN Code" /></label>
         <label>City / Post Office<input readOnly value={form.city} placeholder="Select Post Office above" /></label>
-        <label>Village / City<input value={form.village_city} onChange={e => setForm({ ...form, village_city: e.target.value, city: e.target.value })} placeholder="Village / City (editable)" /></label>
+        <label>Village / City <span className="required-star">*</span><input required value={form.village_city} onChange={e => setForm({ ...form, village_city: e.target.value, city: e.target.value })} placeholder="Village / City (editable)" /></label>
         {!form.is_lifetime && <label>Expiry Date (Auto)<input required type="date" value={form.expiry_date || ''} readOnly /></label>}
+        {form.status === 'Completed' && <div className="wide license-upload-field"><label>Upload License PDF <span className="optional-hint">Optional</span><input type="file" accept="application/pdf,.pdf" onChange={e => setLicenseFile(e.target.files?.[0] || null)} /><small>PDF only · Maximum 10 MB. Customer will access it after registering/logging in with the email above.</small></label>{licenseFile && <div className="selected-file"><span><b>{licenseFile.name}</b><small>{(licenseFile.size / (1024 * 1024)).toFixed(2)} MB</small></span><button type="button" className="remove-file" aria-label="Cancel selected file" title="Remove selected file" onClick={() => setLicenseFile(null)}>×</button></div>}</div>}
+        {editing && rows.find(r => r.id === editing)?.license_file_path && <div className="wide"><button type="button" className="secondary" onClick={() => openLicense(rows.find(r => r.id === editing)!)}><FileDown size={16} /> View / Download Current License</button></div>}
         <label className="wide">Admin Notes<textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Internal notes about this customer/license…" rows={3} /></label>
       </div>
       <p className="muted" style={{ marginTop: 10 }}>Duration aur Created Date select karte hi expiry automatically calculate hogi. Lifetime license par expiry date save nahi hogi aur reminder nahi aayega.</p>
@@ -897,38 +1092,14 @@ function LicenseRecords({ onRecordsChanged }: { onRecordsChanged: () => void }) 
       {editing && <button className="secondary" onClick={resetForm} style={{ marginLeft: 8 }}>Cancel Edit</button>}
     </section>
 
-    <section className="stats analytics-stats">
-      <Stat icon={<Users />} label="Total License Records" value={rows.length} />
-      <Stat icon={<CalendarDays />} label="Expiring in 30 Days" value={upcoming.length} />
-      <Stat icon={<AlertCircle />} label="Expired Licenses" value={expired.length} />
-      <Stat icon={<Bell />} label="Reminders Due" value={dueReminders.length} />
-    </section>
+    <section className="stats analytics-stats"><Stat icon={<Users />} label="Total License Records" value={rows.length} /><Stat icon={<Clock3 />} label="In Process" value={rows.filter(r => r.status === 'In Process').length} /><Stat icon={<CheckCircle2 />} label="Completed" value={rows.filter(r => r.status === 'Completed').length} /><Stat icon={<CalendarDays />} label="Expiring in 30 Days" value={upcoming.length} /><Stat icon={<AlertCircle />} label="Expired Licenses" value={expired.length} /></section>
+
+    <section className="panel license-expiry-panel"><div className="section-head"><div><h3><Bell size={18} /> License Expiry Reminders</h3></div></div>{dueReminders.length === 0 ? <p className="empty">Abhi koi expiry reminder due nahi hai.</p> : <div className="table-wrap"><table><thead><tr><th>Customer</th><th>License</th><th>Expiry Date</th><th>Reminder</th><th>Contact</th></tr></thead><tbody>{dueReminders.map(row => { const days = daysFromToday(row.expiry_date || '')!; const label = days < 0 ? `Expired ${Math.abs(days)} days ago` : days === 0 ? 'Expires today' : `${days} days left`; return <tr key={row.id}><td><b>{row.customer_name}</b><small>{row.business_name} · {row.village_city || 'Location not added'}</small></td><td>{row.license_type}<small>{row.phone_number}</small></td><td>{row.expiry_date}</td><td><span className="badge">{label}</span>{row.contacted_at && <small>Contacted: {new Date(row.contacted_at).toLocaleDateString('en-IN')}</small>}</td><td><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><a className="mini" href={`tel:${row.phone_number}`}>Call</a><button className="mini" onClick={() => markContacted(row)}>Mark Contacted</button></div></td></tr>; })}</tbody></table></div>}</section>
 
     <section className="panel">
-      <div className="section-head"><div><h3><Bell size={18} /> License Expiry Reminders</h3><p>Lifetime licenses par expiry reminder nahi aayega.</p></div></div>
-      {dueReminders.length === 0 ? <p className="empty">Abhi koi expiry reminder due nahi hai.</p> :
-        <div className="table-wrap"><table><thead><tr><th>Customer</th><th>License</th><th>Expiry Date</th><th>Reminder</th><th>Contact</th></tr></thead><tbody>
-          {dueReminders.map(row => {
-            const days = daysFromToday(row.expiry_date || '')!;
-            const label = days < 0 ? `Expired ${Math.abs(days)} days ago` : days === 0 ? 'Expires today' : `${days} days left`;
-            return <tr key={row.id}><td><b>{row.customer_name}</b><small>{row.business_name} · {row.village_city || 'Location not added'}</small></td><td>{row.license_type}<small>{row.phone_number}</small></td><td>{row.expiry_date}</td><td><span className="badge">{label}</span>{row.contacted_at && <small>Contacted: {new Date(row.contacted_at).toLocaleDateString('en-IN')}</small>}</td><td><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><a className="mini" href={`tel:${row.phone_number}`}>Call</a><button className="mini" onClick={() => markContacted(row)}>Mark Contacted</button></div></td></tr>;
-          })}
-        </tbody></table></div>}
-    </section>
-
-    <section className="panel">
-      <div className="customer-header"><div><h3>All Customer License Records</h3><p>Manual records aur website applications alag source labels ke saath neeche dikhaye gaye hain.</p></div><button className="secondary" onClick={exportCsv} disabled={!filteredRows.length}><Download size={16} /> Export CSV</button></div>
-      <div className="toolbar"><div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, phone, business, PIN, notes…" /></div><select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All Records</option><option value="upcoming">Expiring in 30 Days</option><option value="expired">Expired</option><option value="contacted">Contacted</option><option value="no-expiry">No Expiry / Lifetime</option></select></div>
-      <div className="table-wrap"><table><thead><tr><th>Source</th><th>Customer</th><th>Business</th><th>License</th><th>Created</th><th>Duration</th><th>Amount</th><th>Expiry</th><th>Location</th><th>Actions</th></tr></thead><tbody>
-        {loadingRows ? <tr><td colSpan={10} className="empty">Loading records…</td></tr> : filteredRows.length === 0 ? <tr><td colSpan={10} className="empty">No manual license records found.</td></tr> : filteredRows.map(row => <tr key={row.id}><td><span className="badge">Manual</span></td><td><b>{row.customer_name}</b><small>{row.phone_number}</small>{row.license_number && <small>License No: {row.license_number}</small>}</td><td>{row.business_name}<small>{row.business_type}</small></td><td>{row.license_type}</td><td>{row.created_date}</td><td>{row.is_lifetime ? 'Lifetime' : `${row.duration_years || '—'} Year(s)`}</td><td>{row.amount_charged == null ? '—' : `₹${Number(row.amount_charged).toLocaleString('en-IN')}`}</td><td>{row.is_lifetime ? 'Lifetime' : row.expiry_date || '—'}</td><td>{[row.post_office_name || row.city || row.village_city, row.district, row.state, row.pincode].filter(Boolean).join(', ') || '—'}</td><td><div style={{ display: 'flex', gap: 6 }}><button className="mini" onClick={() => startEdit(row)}><Pencil size={14} /> Edit</button><button className="mini danger" onClick={() => deleteRecord(row.id)}><Trash2 size={14} /></button></div></td></tr>)}
-      </tbody></table></div>
-    </section>
-
-    <section className="panel">
-      <div className="customer-header"><div><h3>Website Applications</h3><p>Apply Now form se aaye applications yahan read-only dikhte hain. Original record Applications table mein hi rahega.</p></div><span className="badge">{webApps.length} Website Records</span></div>
-      <div className="table-wrap"><table><thead><tr><th>Source</th><th>Application ID</th><th>Customer</th><th>Service</th><th>Location</th><th>Status</th><th>Date</th></tr></thead><tbody>
-        {loadingRows ? <tr><td colSpan={7} className="empty">Loading website applications…</td></tr> : webApps.length === 0 ? <tr><td colSpan={7} className="empty">No website applications found.</td></tr> : webApps.map(app => <tr key={app.id}><td><span className="badge">Website</span></td><td><b>{app.application_id || '—'}</b></td><td>{app.full_name}<small>{app.mobile_number}</small></td><td>{app.service}</td><td>{[app.city, app.district, app.state].filter(Boolean).join(', ')}</td><td>{app.status}</td><td>{new Date(app.created_at).toLocaleDateString('en-IN')}</td></tr>)}
-      </tbody></table></div>
+      <div className="customer-header"><div><h3>All Customer License Records</h3><p>Manual License Applications, Profit and PDF Upload.</p></div><button className="secondary" onClick={exportCsv} disabled={!filteredRows.length}><Download size={16} /> Export CSV</button></div>
+      <div className="toolbar"><div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, application ID, phone, business, PIN…" /></div><select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All Records</option><option value="in-process">In Process</option><option value="completed">Completed</option><option value="upcoming">Expiring in 30 Days</option><option value="expired">Expired</option><option value="contacted">Contacted</option><option value="no-expiry">No Expiry / Lifetime</option></select></div>
+      <div className="table-wrap"><table><thead><tr><th>Application ID</th><th>Customer</th><th>Business</th><th>License</th><th>Status</th><th>Customer Charges</th><th>Profit</th><th>PDF</th><th>Actions</th></tr></thead><tbody>{loadingRows ? <tr><td colSpan={9} className="empty">Loading records…</td></tr> : filteredRows.length === 0 ? <tr><td colSpan={9} className="empty">No manual license records found.</td></tr> : filteredRows.map(row => <tr key={row.id}><td><b>{row.application_id || '—'}</b></td><td><b>{row.customer_name}</b><small>{row.phone_number}</small><small>{row.customer_email || 'Email missing'}</small>{row.user_id && <small>Customer linked</small>}</td><td>{row.business_name}<small>{row.business_type}</small></td><td>{row.license_type}<small>{row.license_number || 'No license number'}</small></td><td><span className="badge">{row.status || 'In Process'}</span></td><td>{row.amount_charged == null ? '—' : `₹${Number(row.amount_charged).toLocaleString('en-IN')}`}</td><td>{row.profit_unlock && row.amount_charged != null && row.business_cost != null ? `${Number(row.amount_charged) - Number(row.business_cost) < 0 ? '−' : ''}₹${Math.abs(Number(row.amount_charged) - Number(row.business_cost)).toLocaleString('en-IN')}` : 'Not calculated'}</td><td>{row.license_file_path ? <button className="mini" onClick={() => openLicense(row)}><Download size={14} /> View / Download</button> : 'Not uploaded'}</td><td><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button className="mini" onClick={() => startEdit(row)}><Pencil size={14} /> Edit</button><button className="mini danger" onClick={() => deleteRecord(row.id)}><Trash2 size={14} /></button></div></td></tr>)}</tbody></table></div>
     </section>
   </div>;
 }
